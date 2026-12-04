@@ -1,0 +1,833 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Global hardened primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidTicketId(id) {
+      return id is string && id.size() >= 20 && id.size() <= 64 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidPairId(id) {
+      return id is string && id.size() >= 3 && id.size() <= 260 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function pairId(a, b) {
+      return a < b ? (a + '_' + b) : (b + '_' + a);
+    }
+
+    function isParticipantPairId(id) {
+      return id.matches('^' + request.auth.uid + '_[a-zA-Z0-9_\\-]+$')
+        || id.matches('^[a-zA-Z0-9_\\-]+_' + request.auth.uid + '$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn()
+        && isVerified()
+        && (
+          exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+          || request.auth.token.email == 'andrewseguya9@gmail.com'
+          || (
+            exists(/databases/$(database)/documents/users/$(request.auth.uid))
+            && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.usernameLower == 'rubix16'
+          )
+        );
+    }
+
+    function isValidUsernameStr(val) {
+      return val is string && val.size() >= 3 && val.size() <= 20 && val.matches('^[a-zA-Z0-9_]+$');
+    }
+
+    function isValidUsernameLower(val) {
+      return val is string && val.size() >= 3 && val.size() <= 20 && val.matches('^[a-z0-9_]+$');
+    }
+
+    function isValidHexColor(val) {
+      return val is string && val.size() == 7 && val.matches('^#[0-9A-Fa-f]{6}$');
+    }
+
+    function isValidImageDataUrl(val, maxLen) {
+      return val is string
+        && val.size() >= 24
+        && val.size() <= maxLen
+        && (
+          val[0:23] == 'data:image/jpeg;base64,'
+          || val[0:22] == 'data:image/png;base64,'
+          || val[0:23] == 'data:image/webp;base64,'
+        );
+    }
+
+    function isValidBodyColors(colors) {
+      return colors is map
+        && colors.keys().hasAll(['head', 'torso', 'leftArm', 'rightArm', 'leftLeg', 'rightLeg'])
+        && colors.keys().hasOnly(['head', 'torso', 'leftArm', 'rightArm', 'leftLeg', 'rightLeg'])
+        && isValidHexColor(colors.head)
+        && isValidHexColor(colors.torso)
+        && isValidHexColor(colors.leftArm)
+        && isValidHexColor(colors.rightArm)
+        && isValidHexColor(colors.leftLeg)
+        && isValidHexColor(colors.rightLeg);
+    }
+
+    function isValidStudioBrick(brick) {
+      return brick is map
+        && brick.keys().hasAll(['id', 'x', 'y', 'z', 'sx', 'sy', 'sz', 'color'])
+        && brick.keys().hasOnly(['id', 'x', 'y', 'z', 'sx', 'sy', 'sz', 'color'])
+        && brick.id is string
+        && brick.id.size() >= 1
+        && brick.id.size() <= 40
+        && brick.id.matches('^[a-zA-Z0-9_\\-]+$')
+        && brick.x is number
+        && brick.x >= -256
+        && brick.x <= 256
+        && brick.y is number
+        && brick.y >= -64
+        && brick.y <= 256
+        && brick.z is number
+        && brick.z >= -256
+        && brick.z <= 256
+        && brick.sx is number
+        && brick.sx >= 0.5
+        && brick.sx <= 512
+        && brick.sy is number
+        && brick.sy >= 0.5
+        && brick.sy <= 256
+        && brick.sz is number
+        && brick.sz >= 0.5
+        && brick.sz <= 512
+        && isValidHexColor(brick.color);
+    }
+
+    // Validation Blueprint: UserProfile
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'username',
+          'usernameLower',
+          'birthdayMonth',
+          'birthdayDay',
+          'birthdayYear',
+          'gender',
+          'robux',
+          'tix',
+          'blurb',
+          'joinDate',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'username',
+          'usernameLower',
+          'birthdayMonth',
+          'birthdayDay',
+          'birthdayYear',
+          'gender',
+          'robux',
+          'tix',
+          'blurb',
+          'bodyColors',
+          'joinDate',
+          'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && isValidUsernameStr(data.username)
+        && isValidUsernameLower(data.usernameLower)
+        && data.usernameLower == data.username.lower()
+        && data.birthdayMonth is string
+        && data.birthdayMonth.size() == 3
+        && data.birthdayMonth in ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+        && data.birthdayDay is int
+        && data.birthdayDay >= 1
+        && data.birthdayDay <= 31
+        && data.birthdayYear is int
+        && data.birthdayYear >= 1920
+        && data.birthdayYear <= 2026
+        && data.gender is string
+        && data.gender.size() >= 4
+        && data.gender.size() <= 16
+        && data.gender in ['female', 'male', 'unspecified']
+        && data.robux is int
+        && data.robux >= 0
+        && data.robux <= 1000000000
+        && data.tix is int
+        && data.tix >= 0
+        && data.tix <= 1000000000
+        && data.blurb is string
+        && data.blurb.size() <= 200
+        && (!('bodyColors' in data) || isValidBodyColors(data.bodyColors))
+        && data.joinDate is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: PublicProfile (Non-PII Split Collection + Presence)
+    function isValidPublicProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'username', 'usernameLower', 'bodyColors', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid',
+          'username',
+          'usernameLower',
+          'bodyColors',
+          'isOnline',
+          'inGame',
+          'lastSeen',
+          'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && isValidUsernameStr(data.username)
+        && isValidUsernameLower(data.usernameLower)
+        && data.usernameLower == data.username.lower()
+        && isValidBodyColors(data.bodyColors)
+        && (!('isOnline' in data) || data.isOnline is bool)
+        && (!('inGame' in data) || data.inGame is bool)
+        && (!('lastSeen' in data) || data.lastSeen is timestamp)
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: UsernameReservation
+    function isValidUsernameReservation(data, usernameLower) {
+      return data.keys().hasAll(['username', 'uid', 'createdAt'])
+        && data.keys().hasOnly(['username', 'uid', 'createdAt'])
+        && isValidUsernameStr(data.username)
+        && data.username.lower() == usernameLower
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.createdAt is timestamp;
+    }
+
+    // Validation Blueprint: FriendRequest
+    function isValidFriendRequest(data, requestId) {
+      return data.keys().hasAll([
+          'id',
+          'fromUid',
+          'fromUsername',
+          'toUid',
+          'toUsername',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'fromUid',
+          'fromUsername',
+          'toUid',
+          'toUsername',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidPairId(data.id)
+        && data.id == requestId
+        && isValidId(data.fromUid)
+        && isValidId(data.toUid)
+        && data.fromUid != data.toUid
+        && data.id == data.fromUid + '_' + data.toUid
+        && isValidUsernameStr(data.fromUsername)
+        && isValidUsernameStr(data.toUsername)
+        && data.status is string
+        && data.status.size() >= 7
+        && data.status.size() <= 16
+        && data.status in ['pending', 'accepted', 'declined']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: Friendship
+    function isValidFriendship(data, friendshipId) {
+      return data.keys().hasAll([
+          'id',
+          'userIds',
+          'uidA',
+          'usernameA',
+          'uidB',
+          'usernameB',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'userIds',
+          'uidA',
+          'usernameA',
+          'uidB',
+          'usernameB',
+          'createdAt'
+        ])
+        && isValidPairId(data.id)
+        && data.id == friendshipId
+        && isValidId(data.uidA)
+        && isValidId(data.uidB)
+        && data.uidA < data.uidB
+        && data.id == data.uidA + '_' + data.uidB
+        && data.userIds is list
+        && data.userIds.size() == 2
+        && data.userIds[0] is string
+        && data.userIds[1] is string
+        && data.userIds[0] == data.uidA
+        && data.userIds[1] == data.uidB
+        && isValidUsernameStr(data.usernameA)
+        && isValidUsernameStr(data.usernameB)
+        && data.createdAt is timestamp;
+    }
+
+    // Validation Blueprint: PublishedGame
+    function isValidPublishedGame(data, gameId) {
+      return data.keys().hasAll([
+          'id',
+          'creatorUid',
+          'creatorUsername',
+          'title',
+          'description',
+          'iconDataUrl',
+          'thumbnailDataUrl',
+          'bricks',
+          'isPublished',
+          'visits',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'creatorUid',
+          'creatorUsername',
+          'title',
+          'description',
+          'iconDataUrl',
+          'thumbnailDataUrl',
+          'bricks',
+          'customBaseplate',
+          'isPublished',
+          'visits',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == gameId
+        && isValidId(data.creatorUid)
+        && isValidUsernameStr(data.creatorUsername)
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 50
+        && data.description is string
+        && data.description.size() <= 500
+        && isValidImageDataUrl(data.iconDataUrl, 120000)
+        && isValidImageDataUrl(data.thumbnailDataUrl, 180000)
+        && data.bricks is list
+        && data.bricks.size() <= 120
+        && (data.bricks.size() == 0 || isValidStudioBrick(data.bricks[0]))
+        && (!('customBaseplate' in data) || data.customBaseplate is bool)
+        && data.isPublished is bool
+        && data.visits is int
+        && data.visits >= 0
+        && data.visits <= 1000000000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: ClassicGameStats
+    function isValidClassicGameStats(data, classicId) {
+      return data.keys().hasAll([
+          'id',
+          'visits',
+          'favoritesCount',
+          'likesCount',
+          'dislikesCount',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'visits',
+          'favoritesCount',
+          'likesCount',
+          'dislikesCount',
+          'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == classicId
+        && data.id == 'baseplate'
+        && data.visits is int
+        && data.visits >= 0
+        && data.visits <= 1000000000
+        && data.favoritesCount is int
+        && data.favoritesCount >= 0
+        && data.favoritesCount <= 1000000000
+        && data.likesCount is int
+        && data.likesCount >= 0
+        && data.likesCount <= 1000000000
+        && data.dislikesCount is int
+        && data.dislikesCount >= 0
+        && data.dislikesCount <= 1000000000
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: LaunchTicket (non-PII single-use client launch capability)
+    function isValidLaunchTicket(data, ticketId) {
+      return data.keys().hasAll([
+          'id',
+          'creatorUid',
+          'username',
+          'bodyColors',
+          'gameId',
+          'gameTitle',
+          'creatorUsername',
+          'isClassic',
+          'customBaseplate',
+          'bricks',
+          'used',
+          'createdAt',
+          'expiresAtMs'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'creatorUid',
+          'username',
+          'bodyColors',
+          'gameId',
+          'gameTitle',
+          'creatorUsername',
+          'isClassic',
+          'customBaseplate',
+          'bricks',
+          'used',
+          'createdAt',
+          'expiresAtMs'
+        ])
+        && isValidTicketId(data.id)
+        && data.id == ticketId
+        && isValidId(data.creatorUid)
+        && isValidUsernameStr(data.username)
+        && isValidBodyColors(data.bodyColors)
+        && isValidId(data.gameId)
+        && data.gameTitle is string
+        && data.gameTitle.size() >= 1
+        && data.gameTitle.size() <= 50
+        && isValidUsernameStr(data.creatorUsername)
+        && data.isClassic is bool
+        && data.customBaseplate is bool
+        && data.bricks is list
+        && data.bricks.size() <= 120
+        && (data.bricks.size() == 0 || isValidStudioBrick(data.bricks[0]))
+        && data.used is bool
+        && data.createdAt is timestamp
+        && data.expiresAtMs is int
+        && data.expiresAtMs > 0;
+    }
+
+    function hasAcceptedIncomingRequest(data) {
+      let senderUid = data.uidA == request.auth.uid ? data.uidB : data.uidA;
+      let reqPath = /databases/$(database)/documents/friendRequests/$(senderUid + '_' + request.auth.uid);
+      return exists(reqPath)
+        && get(reqPath).data.status == 'pending'
+        && getAfter(reqPath).data.status == 'accepted'
+        && data.usernameA == (data.uidA == senderUid ? get(reqPath).data.fromUsername : get(reqPath).data.toUsername)
+        && data.usernameB == (data.uidB == senderUid ? get(reqPath).data.fromUsername : get(reqPath).data.toUsername);
+    }
+
+    // Locked Admin RBAC registry (managed out-of-band only)
+    match /admins/{userId} {
+      allow read, write: if false;
+    }
+
+    // Private Rubix16 player accounts (owner-isolated PII)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if false;
+
+      allow create: if isSignedIn()
+        && isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == request.auth.uid
+        && incoming().robux == 15
+        && incoming().tix == 10
+        && incoming().blurb == ''
+        && incoming().joinDate == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/usernames/$(incoming().usernameLower))
+        && getAfter(/databases/$(database)/documents/usernames/$(incoming().usernameLower)).data.uid == request.auth.uid;
+
+      allow update: if isSignedIn()
+        && isVerified()
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().username == existing().username
+        && incoming().usernameLower == existing().usernameLower
+        && incoming().birthdayMonth == existing().birthdayMonth
+        && incoming().birthdayDay == existing().birthdayDay
+        && incoming().birthdayYear == existing().birthdayYear
+        && incoming().joinDate == existing().joinDate
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isOwner(userId)
+            && incoming().robux == existing().robux
+            && incoming().tix == existing().tix
+            && (
+              incoming().diff(existing()).affectedKeys().hasOnly(['blurb', 'updatedAt'])
+              || incoming().diff(existing()).affectedKeys().hasOnly(['gender', 'updatedAt'])
+              || incoming().diff(existing()).affectedKeys().hasOnly(['bodyColors', 'updatedAt'])
+            )
+          )
+          || (
+            isAdmin()
+            && (
+              incoming().diff(existing()).affectedKeys().hasOnly(['robux', 'updatedAt'])
+              || incoming().diff(existing()).affectedKeys().hasOnly(['tix', 'updatedAt'])
+              || incoming().diff(existing()).affectedKeys().hasOnly(['robux', 'tix', 'updatedAt'])
+            )
+          )
+        );
+
+      allow delete: if false;
+    }
+
+    // Split non-PII public avatar cards & real-time presence (get-only, no list scraping)
+    match /publicProfiles/{userId} {
+      allow get: if isSignedIn() && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isSignedIn()
+        && isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidPublicProfile(incoming(), userId)
+        && (!('lastSeen' in incoming()) || incoming().lastSeen == request.time)
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/users/$(userId))
+        && getAfter(/databases/$(database)/documents/users/$(userId)).data.username == incoming().username
+        && getAfter(/databases/$(database)/documents/users/$(userId)).data.usernameLower == incoming().usernameLower;
+
+      allow update: if isSignedIn()
+        && isVerified()
+        && isValidId(userId)
+        && isValidPublicProfile(incoming(), userId)
+        && (
+          (
+            isOwner(userId)
+            && incoming().uid == existing().uid
+            && incoming().username == existing().username
+            && incoming().usernameLower == existing().usernameLower
+            && (!('lastSeen' in incoming()) || incoming().lastSeen == request.time)
+            && incoming().updatedAt == request.time
+            && (
+              incoming().diff(existing()).affectedKeys().hasOnly(['bodyColors', 'updatedAt'])
+              || incoming().diff(existing()).affectedKeys().hasOnly(['isOnline', 'inGame', 'lastSeen', 'updatedAt'])
+              || incoming().diff(existing()).affectedKeys().hasOnly(['isOnline', 'lastSeen', 'updatedAt'])
+              || incoming().diff(existing()).affectedKeys().hasOnly(['inGame', 'lastSeen', 'updatedAt'])
+              || incoming().diff(existing()).affectedKeys().hasOnly(['bodyColors', 'isOnline', 'inGame', 'lastSeen', 'updatedAt'])
+            )
+          )
+          || isAdmin()
+        );
+
+      allow delete: if false;
+    }
+
+    // Public username uniqueness index (get-only, no list scraping, zero PII)
+    match /usernames/{usernameLower} {
+      allow get: if isValidUsernameLower(usernameLower);
+      allow list: if false;
+
+      allow create: if isSignedIn()
+        && isVerified()
+        && isValidUsernameLower(usernameLower)
+        && isValidUsernameReservation(incoming(), usernameLower)
+        && incoming().createdAt == request.time
+        && existsAfter(/databases/$(database)/documents/users/$(request.auth.uid))
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.usernameLower == usernameLower;
+
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // Directed friend requests between Rubix16 players
+    match /friendRequests/{requestId} {
+      allow get: if isSignedIn()
+        && isValidPairId(requestId)
+        && (
+          (resource == null && isParticipantPairId(requestId))
+          || (resource != null && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid))
+          || isAdmin()
+        );
+
+      allow list: if isSignedIn()
+        && (
+          resource.data.fromUid == request.auth.uid
+          || resource.data.toUid == request.auth.uid
+        );
+
+      allow create: if isSignedIn()
+        && isVerified()
+        && isValidPairId(requestId)
+        && isValidFriendRequest(incoming(), requestId)
+        && incoming().fromUid == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && !exists(/databases/$(database)/documents/friendships/$(pairId(incoming().fromUid, incoming().toUid)))
+        && exists(/databases/$(database)/documents/users/$(incoming().fromUid))
+        && get(/databases/$(database)/documents/users/$(incoming().fromUid)).data.username == incoming().fromUsername
+        && exists(/databases/$(database)/documents/usernames/$(incoming().toUsername.lower()))
+        && get(/databases/$(database)/documents/usernames/$(incoming().toUsername.lower())).data.uid == incoming().toUid
+        && get(/databases/$(database)/documents/usernames/$(incoming().toUsername.lower())).data.username == incoming().toUsername;
+
+      allow update: if isSignedIn()
+        && isVerified()
+        && isValidPairId(requestId)
+        && isValidFriendRequest(incoming(), requestId)
+        && incoming().id == existing().id
+        && incoming().fromUid == existing().fromUid
+        && incoming().fromUsername == existing().fromUsername
+        && incoming().toUid == existing().toUid
+        && incoming().toUsername == existing().toUsername
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            existing().status == 'pending'
+            && existing().toUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            && (
+              (
+                incoming().status == 'accepted'
+                && existsAfter(/databases/$(database)/documents/friendships/$(pairId(existing().fromUid, existing().toUid)))
+              )
+              || incoming().status == 'declined'
+            )
+          )
+          || isAdmin()
+        );
+
+      allow delete: if isSignedIn()
+        && isVerified()
+        && isValidPairId(requestId)
+        && (
+          (resource != null && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid))
+          || isAdmin()
+        );
+    }
+
+    // Accepted mutual friendships between two Rubix16 players
+    match /friendships/{friendshipId} {
+      allow get: if isSignedIn()
+        && isValidPairId(friendshipId)
+        && (
+          (resource == null && isParticipantPairId(friendshipId))
+          || (resource != null && request.auth.uid in existing().userIds)
+          || isAdmin()
+        );
+
+      allow list: if isSignedIn()
+        && request.auth.uid in resource.data.userIds;
+
+      allow create: if isSignedIn()
+        && isVerified()
+        && isValidPairId(friendshipId)
+        && isValidFriendship(incoming(), friendshipId)
+        && incoming().createdAt == request.time
+        && request.auth.uid in incoming().userIds
+        && hasAcceptedIncomingRequest(incoming());
+
+      allow update: if false;
+
+      allow delete: if isSignedIn()
+        && isVerified()
+        && isValidPairId(friendshipId)
+        && (
+          (resource != null && request.auth.uid in existing().userIds)
+          || isAdmin()
+        );
+    }
+
+    // User-published Rubix16 Studio games (published non-PII catalog readable by desktop client too)
+    match /games/{gameId} {
+      allow get: if isValidId(gameId)
+        && (
+          (resource != null && existing().isPublished == true)
+          || (
+            isSignedIn()
+            && (
+              resource == null
+              || existing().creatorUid == request.auth.uid
+              || isAdmin()
+            )
+          )
+        );
+
+      allow list: if resource.data.isPublished == true
+        || (isSignedIn() && resource.data.creatorUid == request.auth.uid);
+
+      allow create: if isSignedIn()
+        && isVerified()
+        && isValidId(gameId)
+        && isValidPublishedGame(incoming(), gameId)
+        && incoming().creatorUid == request.auth.uid
+        && incoming().visits == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.username == incoming().creatorUsername;
+
+      allow update: if isSignedIn()
+        && isVerified()
+        && isValidId(gameId)
+        && isValidPublishedGame(incoming(), gameId)
+        && incoming().id == existing().id
+        && incoming().creatorUid == existing().creatorUid
+        && incoming().creatorUsername == existing().creatorUsername
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            existing().creatorUid == request.auth.uid
+            && incoming().visits == existing().visits
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'title',
+              'description',
+              'iconDataUrl',
+              'thumbnailDataUrl',
+              'bricks',
+              'customBaseplate',
+              'isPublished',
+              'updatedAt'
+            ])
+          )
+          || (
+            existing().isPublished == true
+            && incoming().visits == existing().visits + 1
+            && incoming().diff(existing()).affectedKeys().hasOnly(['visits', 'updatedAt'])
+          )
+          || isAdmin()
+        );
+
+      allow delete: if isSignedIn()
+        && isVerified()
+        && isValidId(gameId)
+        && (
+          (resource != null && existing().creatorUid == request.auth.uid)
+          || isAdmin()
+        );
+    }
+
+    // Shared global stats (visits, favorites, likes, dislikes) for built-in classic games
+    match /classicGames/{classicId} {
+      allow get: if isValidId(classicId) && classicId == 'baseplate';
+      allow list: if false;
+
+      allow create: if isSignedIn()
+        && isVerified()
+        && isValidId(classicId)
+        && classicId == 'baseplate'
+        && isValidClassicGameStats(incoming(), classicId)
+        && (incoming().visits + incoming().favoritesCount + incoming().likesCount + incoming().dislikesCount) <= 1
+        && incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn()
+        && isVerified()
+        && isValidId(classicId)
+        && classicId == 'baseplate'
+        && isValidClassicGameStats(incoming(), classicId)
+        && incoming().id == existing().id
+        && incoming().updatedAt == request.time
+        && (
+          (
+            incoming().visits == existing().visits + 1
+            && incoming().diff(existing()).affectedKeys().hasOnly(['visits', 'updatedAt'])
+          )
+          || (
+            incoming().favoritesCount >= existing().favoritesCount - 1
+            && incoming().favoritesCount <= existing().favoritesCount + 1
+            && incoming().diff(existing()).affectedKeys().hasOnly(['favoritesCount', 'updatedAt'])
+          )
+          || (
+            incoming().likesCount >= existing().likesCount - 1
+            && incoming().likesCount <= existing().likesCount + 1
+            && incoming().dislikesCount >= existing().dislikesCount - 1
+            && incoming().dislikesCount <= existing().dislikesCount + 1
+            && (
+              incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'updatedAt'])
+              || incoming().diff(existing()).affectedKeys().hasOnly(['dislikesCount', 'updatedAt'])
+              || incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'dislikesCount', 'updatedAt'])
+            )
+          )
+          || isAdmin()
+        );
+
+      allow delete: if false;
+    }
+
+    // Single-use non-PII client launch capability tickets (secret token get-only, no list)
+    match /launchTickets/{ticketId} {
+      allow get: if isValidTicketId(ticketId);
+      allow list: if false;
+
+      allow create: if isSignedIn()
+        && isVerified()
+        && isValidTicketId(ticketId)
+        && isValidLaunchTicket(incoming(), ticketId)
+        && incoming().creatorUid == request.auth.uid
+        && incoming().used == false
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.username == incoming().username;
+
+      allow update: if isValidTicketId(ticketId)
+        && isValidLaunchTicket(incoming(), ticketId)
+        && existing().used == false
+        && incoming().used == true
+        && incoming().id == existing().id
+        && incoming().creatorUid == existing().creatorUid
+        && incoming().username == existing().username
+        && incoming().bodyColors == existing().bodyColors
+        && incoming().gameId == existing().gameId
+        && incoming().gameTitle == existing().gameTitle
+        && incoming().creatorUsername == existing().creatorUsername
+        && incoming().isClassic == existing().isClassic
+        && incoming().customBaseplate == existing().customBaseplate
+        && incoming().bricks == existing().bricks
+        && incoming().createdAt == existing().createdAt
+        && incoming().expiresAtMs == existing().expiresAtMs
+        && incoming().diff(existing()).affectedKeys().hasOnly(['used']);
+
+      allow delete: if isSignedIn()
+        && isVerified()
+        && isValidTicketId(ticketId)
+        && (
+          (resource != null && existing().creatorUid == request.auth.uid)
+          || isAdmin()
+        );
+    }
+  }
+}

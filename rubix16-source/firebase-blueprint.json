@@ -1,0 +1,566 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private player account profile for a registered Rubix16 user, keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the account owner."
+        },
+        "username": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 20,
+          "pattern": "^[a-zA-Z0-9_]+$",
+          "description": "Chosen Rubix16 display username."
+        },
+        "usernameLower": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 20,
+          "pattern": "^[a-z0-9_]+$",
+          "description": "Lowercase normalized username used for uniqueness lookup."
+        },
+        "birthdayMonth": {
+          "type": "string",
+          "enum": ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
+          "maxLength": 3,
+          "description": "Birth month selected during signup."
+        },
+        "birthdayDay": {
+          "type": "number",
+          "description": "Birth day of month (1-31)."
+        },
+        "birthdayYear": {
+          "type": "number",
+          "description": "Birth year (1920-2026)."
+        },
+        "gender": {
+          "type": "string",
+          "enum": ["female", "male", "unspecified"],
+          "maxLength": 16,
+          "description": "Optional avatar gender selected during signup."
+        },
+        "robux": {
+          "type": "number",
+          "description": "Player Bricks currency balance (stored as robux for backward compatibility; starts at 15)."
+        },
+        "tix": {
+          "type": "number",
+          "description": "Classic 2016 Tix currency balance (starts at 10)."
+        },
+        "blurb": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Player profile bio / status message."
+        },
+        "bodyColors": {
+          "$ref": "#/entities/BodyColors",
+          "description": "Optional per-body-part BrickColor hex configuration for the player's R6 avatar."
+        },
+        "joinDate": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the account was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last profile update."
+        }
+      },
+      "required": [
+        "uid",
+        "username",
+        "usernameLower",
+        "birthdayMonth",
+        "birthdayDay",
+        "birthdayYear",
+        "gender",
+        "robux",
+        "tix",
+        "blurb",
+        "joinDate",
+        "updatedAt"
+      ]
+    },
+    "BodyColors": {
+      "title": "BodyColors",
+      "description": "Six-part official Roblox R6 BrickColor hex map.",
+      "type": "object",
+      "properties": {
+        "head": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "torso": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "leftArm": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "rightArm": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "leftLeg": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "rightLeg": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        }
+      },
+      "required": ["head", "torso", "leftArm", "rightArm", "leftLeg", "rightLeg"]
+    },
+    "PublicProfile": {
+      "title": "PublicProfile",
+      "description": "Non-PII public avatar card and real-time online presence for displaying players on Friend cards and Profile status without exposing private account data.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "username": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 20,
+          "pattern": "^[a-zA-Z0-9_]+$"
+        },
+        "usernameLower": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 20,
+          "pattern": "^[a-z0-9_]+$"
+        },
+        "bodyColors": {
+          "$ref": "#/entities/BodyColors"
+        },
+        "isOnline": {
+          "type": "boolean",
+          "description": "Real-time session online indicator."
+        },
+        "inGame": {
+          "type": "boolean",
+          "description": "True while the player is actively playing a Rubix16 game."
+        },
+        "lastSeen": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the player's latest presence heartbeat."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "username", "usernameLower", "bodyColors", "updatedAt"]
+    },
+    "UsernameReservation": {
+      "title": "UsernameReservation",
+      "description": "Public uniqueness lock mapping a lowercase Rubix16 username to its owner UID without exposing PII.",
+      "type": "object",
+      "properties": {
+        "username": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 20,
+          "pattern": "^[a-zA-Z0-9_]+$",
+          "description": "Original cased username."
+        },
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase Auth UID."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the username was claimed."
+        }
+      },
+      "required": ["username", "uid", "createdAt"]
+    },
+    "FriendRequest": {
+      "title": "FriendRequest",
+      "description": "Directed friend request between two Rubix16 players, keyed by deterministic ID '<fromUid>_<toUid>'.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 260,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fromUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fromUsername": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 20,
+          "pattern": "^[a-zA-Z0-9_]+$"
+        },
+        "toUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "toUsername": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 20,
+          "pattern": "^[a-zA-Z0-9_]+$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "accepted", "declined"],
+          "maxLength": 16
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "fromUid",
+        "fromUsername",
+        "toUid",
+        "toUsername",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Friendship": {
+      "title": "Friendship",
+      "description": "Mutual accepted friendship between two Rubix16 players, keyed by sorted pair '<uidA>_<uidB>'.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 260,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userIds": {
+          "type": "array",
+          "description": "Sorted 2-element array [uidA, uidB] where uidA < uidB."
+        },
+        "uidA": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "usernameA": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 20,
+          "pattern": "^[a-zA-Z0-9_]+$"
+        },
+        "uidB": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "usernameB": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 20,
+          "pattern": "^[a-zA-Z0-9_]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "userIds", "uidA", "usernameA", "uidB", "usernameB", "createdAt"]
+    },
+    "PublishedGame": {
+      "title": "PublishedGame",
+      "description": "User-built Rubix16 Studio game containing studded bricks, description, main page icon, and detail page widescreen thumbnail.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "creatorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "creatorUsername": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 20,
+          "pattern": "^[a-zA-Z0-9_]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "iconDataUrl": {
+          "type": "string",
+          "minLength": 24,
+          "maxLength": 120000,
+          "description": "Compressed 1:1 JPEG/PNG/WebP data URL displayed on the Games main page."
+        },
+        "thumbnailDataUrl": {
+          "type": "string",
+          "minLength": 24,
+          "maxLength": 180000,
+          "description": "Compressed 16:9 JPEG/PNG/WebP data URL displayed on the Game Detail page."
+        },
+        "bricks": {
+          "type": "array",
+          "description": "Strictly bounded list (max 120) of studio brick maps {id, x, y, z, sx, sy, sz, color} including optional editable 'baseplate' part (x/z in [-256,256], y in [-64,256], sx/sz in [0.5,512], sy in [0.5,256])."
+        },
+        "customBaseplate": {
+          "type": "boolean",
+          "description": "True when the bricks array authoritatively defines the Baseplate (allowing editing, resizing, recoloring, or deleting it)."
+        },
+        "isPublished": {
+          "type": "boolean"
+        },
+        "visits": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "creatorUid",
+        "creatorUsername",
+        "title",
+        "description",
+        "iconDataUrl",
+        "thumbnailDataUrl",
+        "bricks",
+        "isPublished",
+        "visits",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ClassicGameStats": {
+      "title": "ClassicGameStats",
+      "description": "Shared global visit, favorite, and vote counters for built-in Rubix16 classic games such as Baseplate.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "enum": ["baseplate"],
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[a-z0-9_\\-]+$"
+        },
+        "visits": {
+          "type": "number"
+        },
+        "favoritesCount": {
+          "type": "number"
+        },
+        "likesCount": {
+          "type": "number"
+        },
+        "dislikesCount": {
+          "type": "number"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "visits",
+        "favoritesCount",
+        "likesCount",
+        "dislikesCount",
+        "updatedAt"
+      ]
+    },
+    "LaunchTicket": {
+      "title": "LaunchTicket",
+      "description": "Short-lived one-time capability ticket allowing the Rubix16 Mac Player app to log into a specific game.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 20,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "creatorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "username": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 20,
+          "pattern": "^[a-zA-Z0-9_]+$"
+        },
+        "bodyColors": {
+          "$ref": "#/entities/BodyColors"
+        },
+        "gameId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "gameTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "creatorUsername": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 20,
+          "pattern": "^[a-zA-Z0-9_]+$"
+        },
+        "isClassic": {
+          "type": "boolean"
+        },
+        "customBaseplate": {
+          "type": "boolean"
+        },
+        "bricks": {
+          "type": "array",
+          "description": "Bounded studio brick snapshot (max 120) for immediate Mac client boot."
+        },
+        "used": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "expiresAtMs": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "id",
+        "creatorUid",
+        "username",
+        "bodyColors",
+        "gameId",
+        "gameTitle",
+        "creatorUsername",
+        "isClassic",
+        "customBaseplate",
+        "bricks",
+        "used",
+        "createdAt",
+        "expiresAtMs"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Private Rubix16 player account document accessible only by its owner."
+    },
+    "/publicProfiles/{userId}": {
+      "schema": {
+        "$ref": "#/entities/PublicProfile"
+      },
+      "description": "Non-PII public avatar card and real-time presence (get-only for signed-in players, no list scraping)."
+    },
+    "/usernames/{usernameLower}": {
+      "schema": {
+        "$ref": "#/entities/UsernameReservation"
+      },
+      "description": "Public username uniqueness index (get-only, no list scraping, no PII)."
+    },
+    "/friendRequests/{requestId}": {
+      "schema": {
+        "$ref": "#/entities/FriendRequest"
+      },
+      "description": "Directed friend requests readable/queryable only by sender or recipient."
+    },
+    "/friendships/{friendshipId}": {
+      "schema": {
+        "$ref": "#/entities/Friendship"
+      },
+      "description": "Accepted mutual friendships readable/queryable only by participating members."
+    },
+    "/games/{gameId}": {
+      "schema": {
+        "$ref": "#/entities/PublishedGame"
+      },
+      "description": "Published Rubix16 Studio games with studded brick maps, description, main page icon, and widescreen thumbnail."
+    },
+    "/classicGames/{classicId}": {
+      "schema": {
+        "$ref": "#/entities/ClassicGameStats"
+      },
+      "description": "Shared global statistics (visits, favorites, likes, dislikes) for built-in Rubix16 classic games."
+    },
+    "/launchTickets/{ticketId}": {
+      "schema": {
+        "$ref": "#/entities/LaunchTicket"
+      },
+      "description": "Single-use capability tickets passed to Rubix16Player.app via rubix16:// to authenticate into a game."
+    }
+  }
+}

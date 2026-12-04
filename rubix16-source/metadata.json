@@ -1,0 +1,6 @@
+{
+  "name": "Rubix16",
+  "description": "A 2016-era blocky virtual world revival featuring classic signup, player profiles, and cloud account persistence.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
